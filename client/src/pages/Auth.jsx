@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FaRegEnvelope } from 'react-icons/fa';
+import Logo from '../components/Logo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Auth() {
@@ -28,7 +28,7 @@ export default function Auth() {
   return (
     <div className="center-screen">
       <form className="card auth-card" onSubmit={submit}>
-        <h1 className="brand"><span className="brand-icon"><FaRegEnvelope /></span> Admin Mailer</h1>
+        <h1 className="brand"><Logo size={34} /> Admin Mailer</h1>
         <p className="muted">
           {mode === 'login'
             ? 'Sign in to compose and send branded email from your own company address.'

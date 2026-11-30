@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FaRegEnvelope } from 'react-icons/fa';
+import { FiEdit3, FiMail } from 'react-icons/fi';
+import Logo from '../components/Logo.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { api } from '../api.js';
 import Composer from '../components/Composer.jsx';
@@ -81,10 +82,14 @@ export default function Studio() {
   return (
     <div className="studio">
       <header className="topbar">
-        <div className="brand-sm"><span className="brand-icon"><FaRegEnvelope /></span> Admin Mailer</div>
+        <div className="brand-sm"><Logo size={26} /> <span className="wordmark">Admin&nbsp;Mailer</span></div>
         <nav className="topnav">
-          <button className={view === 'compose' ? 'navbtn on' : 'navbtn'} onClick={() => setView('compose')}>Compose</button>
-          <button className={view === 'messages' ? 'navbtn on' : 'navbtn'} onClick={() => setView('messages')}>Messages</button>
+          <button className={view === 'compose' ? 'navbtn on' : 'navbtn'} onClick={() => setView('compose')}>
+            <FiEdit3 /> <span>Compose</span>
+          </button>
+          <button className={view === 'messages' ? 'navbtn on' : 'navbtn'} onClick={() => setView('messages')}>
+            <FiMail /> <span>Messages</span>
+          </button>
         </nav>
         <div className="top-right">
           {!user.smtp?.configured && (

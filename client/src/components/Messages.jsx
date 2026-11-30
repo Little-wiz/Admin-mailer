@@ -54,7 +54,7 @@ export default function Messages() {
           </button>
         </div>
         <button className="btn" onClick={() => load(tab)} disabled={loading}>
-          <FiRefreshCw /> {loading ? 'Loading…' : 'Refresh'}
+          <FiRefreshCw className={loading ? 'spin' : ''} /> {loading ? 'Loading…' : 'Refresh'}
         </button>
       </div>
 
