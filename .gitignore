@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Secrets & local data (NEVER commit — contains SMTP credentials)
+.env
+**/.env
+**/data/db.json
+
+# Build output
+dist/
+**/dist/
+
+# Logs / OS cruft
+*.log
+.DS_Store
+Thumbs.db

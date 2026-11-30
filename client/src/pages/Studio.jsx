@@ -1,0 +1,136 @@
+import { useEffect, useState } from 'react';
+import { FaRegEnvelope } from 'react-icons/fa';
+import { useAuth } from '../context/AuthContext.jsx';
+import { api } from '../api.js';
+import Composer from '../components/Composer.jsx';
+import Preview from '../components/Preview.jsx';
+import SenderSettings from '../components/SenderSettings.jsx';
+import Templates from '../components/Templates.jsx';
+import Messages from '../components/Messages.jsx';
+
+function fillVars(str, user) {
+  return (str || '').replaceAll('{{company}}', user.company || 'your company');
+}
+
+export default function Studio() {
+  const { user, logout } = useAuth();
+  const [to, setTo] = useState('');
+  const [subject, setSubject] = useState('');
+  const [bodyHtml, setBodyHtml] = useState('');
+  const [saved, setSaved] = useState([]);
+  const [showSettings, setShowSettings] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [sending, setSending] = useState(false);
+  const [view, setView] = useState('compose'); // 'compose' | 'messages'
+
+  const loadTemplates = async () => {
+    try {
+      const { templates } = await api('/templates');
+      setSaved(templates);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  useEffect(() => {
+    loadTemplates();
+  }, []);
+
+  const loadTemplate = (t) => {
+    setSubject(fillVars(t.subject, user));
+    setBodyHtml(fillVars(t.bodyHtml, user));
+    setMsg(null);
+  };
+
+  const saveTemplate = async () => {
+    const name = window.prompt('Save as template — name it:');
+    if (!name) return;
+    try {
+      await api('/templates', { method: 'POST', body: { name, subject, bodyHtml } });
+      await loadTemplates();
+      setMsg({ type: 'ok', text: `Saved “${name}”.` });
+    } catch (err) {
+      setMsg({ type: 'err', text: err.message });
+    }
+  };
+
+  const deleteTemplate = async (tplId) => {
+    if (!window.confirm('Delete this template?')) return;
+    await api(`/templates/${tplId}`, { method: 'DELETE' });
+    await loadTemplates();
+  };
+
+  const send = async () => {
+    setMsg(null);
+    if (!to.trim()) return setMsg({ type: 'err', text: 'Add at least one recipient.' });
+    if (!subject.trim()) return setMsg({ type: 'err', text: 'Add a subject.' });
+    if (!user.smtp?.configured)
+      return setMsg({ type: 'err', text: 'Set up your SMTP credentials in Sender settings first.' });
+
+    setSending(true);
+    try {
+      const res = await api('/mail/send', { method: 'POST', body: { to, subject, bodyHtml } });
+      setMsg({ type: 'ok', text: `Sent to ${res.accepted?.join(', ') || to}.` });
+    } catch (err) {
+      setMsg({ type: 'err', text: err.message });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="studio">
+      <header className="topbar">
+        <div className="brand-sm"><span className="brand-icon"><FaRegEnvelope /></span> Admin Mailer</div>
+        <nav className="topnav">
+          <button className={view === 'compose' ? 'navbtn on' : 'navbtn'} onClick={() => setView('compose')}>Compose</button>
+          <button className={view === 'messages' ? 'navbtn on' : 'navbtn'} onClick={() => setView('messages')}>Messages</button>
+        </nav>
+        <div className="top-right">
+          {!user.smtp?.configured && (
+            <span className="badge warn">SMTP not set up</span>
+          )}
+          <span className="muted small">{user.fromEmail}</span>
+          <button className="btn" onClick={() => setShowSettings(true)}>Sender settings</button>
+          <button className="link" onClick={logout}>Sign out</button>
+        </div>
+      </header>
+
+      {view === 'messages' && <Messages />}
+
+      {view === 'compose' && (
+      <div className="studio-grid">
+        <aside className="sidebar card">
+          <Templates saved={saved} onLoad={loadTemplate} onDelete={deleteTemplate} />
+        </aside>
+
+        <main className="editor-col card">
+          <label className="field"><span>To</span>
+            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="recipient@example.com, another@example.com" />
+          </label>
+          <label className="field"><span>Subject</span>
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject line" />
+          </label>
+
+          <Composer bodyHtml={bodyHtml} onChange={setBodyHtml} />
+
+          {msg && <div className={msg.type === 'ok' ? 'ok' : 'error'}>{msg.text}</div>}
+
+          <div className="editor-actions">
+            <button className="btn" onClick={saveTemplate}>Save as template</button>
+            <button className="btn primary" onClick={send} disabled={sending}>
+              {sending ? 'Sending…' : 'Send email'}
+            </button>
+          </div>
+        </main>
+
+        <section className="preview-col card">
+          <Preview user={user} subject={subject} bodyHtml={bodyHtml} />
+        </section>
+      </div>
+      )}
+
+      {showSettings && <SenderSettings onClose={() => setShowSettings(false)} />}
+    </div>
+  );
+}
