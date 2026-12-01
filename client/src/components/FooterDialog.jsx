@@ -40,10 +40,13 @@ export function buildFooterHtml({ company, address, contact, website, legal }) {
   }
 
   const width = cols.length ? Math.floor(100 / cols.length) : 100;
+  // Gap between columns via a small padding INSIDE the cell. With
+  // table-layout:fixed the column width is authoritative and this padding stays
+  // inside it, so the table never grows past 100% of the body width.
   const tds = cols
     .map((c, i) => {
-      const pad = i < cols.length - 1 ? 'padding:0 18px 0 0;' : 'padding:0;';
-      return `<td style="width:${width}%;vertical-align:top;${pad}">${c}</td>`;
+      const pad = i < cols.length - 1 ? 'padding:0 16px 0 0;' : 'padding:0;';
+      return `<td style="width:${width}%;vertical-align:top;word-break:break-word;${pad}">${c}</td>`;
     })
     .join('');
 
@@ -54,7 +57,7 @@ export function buildFooterHtml({ company, address, contact, website, legal }) {
   return (
     `<div style="border-top:1px solid #edf0f4;margin:28px 0 0;padding-top:16px;">` +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" ` +
-    `style="width:100%;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.7;color:#6b7280;">` +
+    `style="width:100%;table-layout:fixed;font-family:Arial,Helvetica,sans-serif;font-size:12px;line-height:1.7;color:#6b7280;">` +
     `<tr>${tds}</tr>` +
     `</table>` +
     legalHtml +
