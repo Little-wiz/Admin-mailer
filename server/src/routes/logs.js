@@ -6,8 +6,8 @@ import { listLogs } from '../store.js';
 const router = Router();
 
 // GET /api/logs/sent — outgoing history we recorded on each send
-router.get('/sent', requireAuth, (req, res) => {
-  res.json({ logs: listLogs(req.user.id) });
+router.get('/sent', requireAuth, async (req, res) => {
+  res.json({ logs: await listLogs(req.user.id) });
 });
 
 function imapCreds(user) {

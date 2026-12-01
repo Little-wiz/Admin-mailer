@@ -154,10 +154,9 @@ tier** — no paid instance needed just to send.
    and check `https://<that-url>/api/health` returns `{"ok":true}`.
 
 > **Free-tier caveats:** the service sleeps after ~15 min idle (first request then
-> takes ~50s), and the disk is **ephemeral** — `server/data/db.json` is wiped on
-> every restart/redeploy, so accounts and logs don't persist. To keep data, attach a
-> **Render Persistent Disk** (requires a paid instance, ~$7/mo) mounted at
-> `/opt/render/project/src/server/data`, or move the store to a database (see 3d).
+> takes ~50s), and the disk is **ephemeral** — the local JSON store would be wiped on
+> every restart/redeploy. **Fix: set `DATABASE_URL`** so data lives in an external
+> Postgres that survives restarts (free, and keeps the whole app free). See **3d**.
 
 ### 3b. Deploy the frontend → Vercel
 
@@ -181,14 +180,32 @@ Back on **Render → Environment**, set `CORS_ORIGIN` to your Vercel URL
 (`https://your-app.vercel.app`, no trailing slash) and save — Render redeploys. Now
 the browser is allowed to call the API. Open the Vercel URL, register, and send a test.
 
-### 3d. Persist the data
+### 3d. Persist the data (set `DATABASE_URL`)
 
-The default JSON store (`server/data/db.json`) is fine for a test or a single
-small instance, but it is a flat file. For real production:
+The app has **two storage backends**, chosen automatically:
 
-- Mount a **persistent volume** at `server/data/` so the file survives restarts, **or**
-- Swap the store for a database. Only `server/src/store.js` touches storage — rewrite
-  its exported functions against Postgres/MongoDB/SQLite and nothing else changes.
+- **No `DATABASE_URL`** → a local JSON file (`server/data/db.json`). Great for local
+  dev; **do not** rely on it in production (it's wiped on an ephemeral host).
+- **`DATABASE_URL` set** → **PostgreSQL**. Tables are created automatically on
+  startup, and the data survives restarts/redeploys. This is what makes the free
+  tier safe for real use.
+
+**Get a free Postgres and wire it up:**
+
+1. Create a free database at **[Neon](https://neon.tech)** (or Supabase, or Render's
+   own Postgres). Copy its **connection string** (looks like
+   `postgresql://user:pass@host/dbname?sslmode=require`).
+2. On **Render → your web service → Environment**, add:
+   ```ini
+   DATABASE_URL=postgresql://user:pass@host/dbname?sslmode=require
+   ```
+3. Save. Render redeploys; the startup log prints `(store: postgres)` and the tables
+   are created on first boot. Accounts and logs now persist.
+
+> Switching a running service from JSON to Postgres starts it **empty** — existing
+> JSON accounts aren't migrated, so everyone re-registers once. A paid **Render
+> Persistent Disk** mounted at the JSON path is an alternative, but external Postgres
+> is free and the recommended path.
 
 ---
 
@@ -211,7 +228,7 @@ Deliverability depends on the sending method:
 - [ ] `JWT_SECRET` is long, random, and set via environment (never committed).
 - [ ] Served over **HTTPS** end to end.
 - [ ] `CORS_ORIGIN` pinned to your real frontend origin (not `*`).
-- [ ] Data store on a persistent volume or a real database with backups.
+- [ ] `DATABASE_URL` set to a managed Postgres in production (not the JSON file) so data persists.
 - [ ] Sending secrets (Gmail client secret + refresh token, SMTP/IMAP passwords, Resend key) stored only server-side (never returned to the browser).
 - [ ] For the Gmail API method, keep the OAuth client **secret** private; the refresh token grants send access to that account.
 - [ ] Only people you trust can register — consider disabling open registration
@@ -231,5 +248,5 @@ Deliverability depends on the sending method:
 | UI loads but every call 401s | Token expired — sign out and back in. |
 | CORS error in the browser console | `CORS_ORIGIN` doesn't match the frontend's URL. |
 | Mail sends but lands in spam | Finish SPF/DKIM (verify domain in Resend) and add DMARC (section 4). |
-| Accounts/logs vanish after a redeploy | Free-tier disk is ephemeral — attach a Render persistent disk or move to a DB (section 3a / 3d). |
+| "Incorrect email or password" after the app restarts / redeploys, or accounts & logs vanish | The JSON store was wiped on an ephemeral host. Set **`DATABASE_URL`** to a Postgres DB so data persists (section 3d). |
 | Uploaded image doesn't show in received mail | Big inline (base64) images get stripped — host the image and paste its URL instead. |

@@ -7,14 +7,14 @@ export function signToken(userId) {
   return jwt.sign({ sub: userId }, SECRET, { expiresIn: '7d' });
 }
 
-export function requireAuth(req, res, next) {
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Not authenticated' });
 
   try {
     const payload = jwt.verify(token, SECRET);
-    const user = findUserById(payload.sub);
+    const user = await findUserById(payload.sub);
     if (!user) return res.status(401).json({ error: 'Account not found' });
     req.user = user;
     next();

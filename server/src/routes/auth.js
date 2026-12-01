@@ -15,7 +15,7 @@ router.post('/register', async (req, res) => {
   if (password.length < 8) {
     return res.status(400).json({ error: 'Password must be at least 8 characters.' });
   }
-  if (findUserByEmail(email)) {
+  if (await findUserByEmail(email)) {
     return res.status(409).json({ error: 'An account with that email already exists.' });
   }
 
@@ -40,14 +40,14 @@ router.post('/register', async (req, res) => {
     imap: { host: '', username: '', password: '' },
     createdAt: Date.now(),
   };
-  createUser(user);
+  await createUser(user);
   return res.json({ token: signToken(user.id), user: publicUser(user) });
 });
 
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
   const { email, password } = req.body || {};
-  const user = findUserByEmail(email || '');
+  const user = await findUserByEmail(email || '');
   if (!user || !(await bcrypt.compare(password || '', user.passwordHash))) {
     return res.status(401).json({ error: 'Incorrect email or password.' });
   }
@@ -60,7 +60,7 @@ router.get('/me', requireAuth, (req, res) => {
 });
 
 // PUT /api/auth/settings  — sender identity + Resend key + optional IMAP
-router.put('/settings', requireAuth, (req, res) => {
+router.put('/settings', requireAuth, async (req, res) => {
   const {
     company,
     fromName,
@@ -119,7 +119,7 @@ router.put('/settings', requireAuth, (req, res) => {
     };
   }
 
-  const updated = updateUser(req.user.id, patch);
+  const updated = await updateUser(req.user.id, patch);
   res.json({ user: publicUser(updated) });
 });
 

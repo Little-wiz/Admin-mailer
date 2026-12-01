@@ -7,6 +7,7 @@ import cors from 'cors';
 // would otherwise try an unreachable IPv6 address first and SMTP sends stall.
 dns.setDefaultResultOrder('ipv4first');
 
+import { initStore } from './store.js';
 import authRoutes from './routes/auth.js';
 import mailRoutes from './routes/mail.js';
 import templateRoutes from './routes/templates.js';
@@ -28,6 +29,16 @@ app.use('/api/templates', templateRoutes);
 app.use('/api/logs', logRoutes);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-  console.log(`Admin Mailer API listening on http://localhost:${PORT}`);
-});
+
+// Initialise the data store (create Postgres tables, or ensure the JSON file)
+// before accepting requests, so the first login/register can't race it.
+initStore()
+  .then((backend) => {
+    app.listen(PORT, () => {
+      console.log(`Admin Mailer API listening on http://localhost:${PORT} (store: ${backend})`);
+    });
+  })
+  .catch((err) => {
+    console.error('[store init failed]', err);
+    process.exit(1);
+  });

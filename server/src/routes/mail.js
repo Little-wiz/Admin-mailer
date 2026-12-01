@@ -290,12 +290,12 @@ router.post('/send', requireAuth, async (req, res) => {
     else if (provider === 'resend') result = await sendViaResend(req.user, { toList, subject, html });
     else result = await sendViaSmtp(req.user, { to: toStr, subject, html });
 
-    addLog({ id: id(), ...logBase, status: 'sent', messageId: result.messageId, at: Date.now() });
+    await addLog({ id: id(), ...logBase, status: 'sent', messageId: result.messageId, at: Date.now() });
     res.json({ ok: true, messageId: result.messageId });
   } catch (err) {
     console.error('[Send failed]', err);
     const message = err.handled ? err.message : explainSmtpError(err);
-    addLog({ id: id(), ...logBase, status: 'failed', error: message, at: Date.now() });
+    await addLog({ id: id(), ...logBase, status: 'failed', error: message, at: Date.now() });
     res.status(400).json({ error: `Send failed: ${message}` });
   }
 });
