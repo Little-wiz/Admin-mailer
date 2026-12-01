@@ -31,7 +31,10 @@ router.post('/register', async (req, res) => {
     replyTo: email,
     logoUrl: '',
     accent: '#2563eb',
-    // Sending is via Resend's HTTP API; apiKey can also come from a RESEND_API_KEY env var.
+    // Sending method: 'gmail' (Gmail API), 'smtp' (Nodemailer), or 'resend' (HTTP API).
+    provider: 'gmail',
+    gmail: { clientId: '', clientSecret: '', refreshToken: '' },
+    smtp: { host: 'smtp.gmail.com', port: 587, secure: false, username: '', password: '' },
     resend: { apiKey: '' },
     // Optional IMAP credentials, used only to read the "Incoming" tab.
     imap: { host: '', username: '', password: '' },
@@ -65,6 +68,9 @@ router.put('/settings', requireAuth, (req, res) => {
     replyTo,
     logoUrl,
     accent,
+    provider,
+    gmail,
+    smtp,
     resend,
     imap,
   } = req.body || {};
@@ -76,8 +82,29 @@ router.put('/settings', requireAuth, (req, res) => {
   if (replyTo !== undefined) patch.replyTo = replyTo;
   if (logoUrl !== undefined) patch.logoUrl = logoUrl;
   if (accent !== undefined) patch.accent = accent;
+  if (provider === 'gmail' || provider === 'smtp' || provider === 'resend') patch.provider = provider;
 
   // The client never receives secrets back, so a blank value means "unchanged".
+  if (gmail && typeof gmail === 'object') {
+    const current = req.user.gmail || {};
+    patch.gmail = {
+      clientId: gmail.clientId ?? current.clientId ?? '',
+      clientSecret: gmail.clientSecret ? gmail.clientSecret : current.clientSecret ?? '',
+      refreshToken: gmail.refreshToken ? gmail.refreshToken : current.refreshToken ?? '',
+    };
+  }
+
+  if (smtp && typeof smtp === 'object') {
+    const current = req.user.smtp || {};
+    patch.smtp = {
+      host: smtp.host ?? current.host ?? '',
+      port: Number(smtp.port ?? current.port ?? 587),
+      secure: smtp.secure ?? current.secure ?? false,
+      username: smtp.username ?? current.username ?? '',
+      password: smtp.password ? smtp.password : current.password ?? '',
+    };
+  }
+
   if (resend && typeof resend === 'object') {
     const current = req.user.resend || {};
     patch.resend = { apiKey: resend.apiKey ? resend.apiKey : current.apiKey ?? '' };

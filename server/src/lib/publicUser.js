@@ -1,13 +1,30 @@
-// Never send password hashes, the Resend API key, or the IMAP password to the
-// client. Expose only "configured" flags so the UI can show status.
+// Never send password hashes, SMTP/IMAP passwords, the Resend API key, or the
+// Gmail client secret / refresh token to the client. Expose only "configured"
+// flags (and non-secret identifiers) so the UI can show status and prefill.
 export function publicUser(user) {
   if (!user) return null;
-  const { passwordHash, smtp, resend, imap, ...rest } = user;
-  void smtp; // legacy field from older records; no longer used
+  const { passwordHash, gmail, smtp, resend, imap, ...rest } = user;
   return {
     ...rest,
+    provider: ['gmail', 'smtp', 'resend'].includes(user.provider) ? user.provider : 'gmail',
+    gmail: gmail
+      ? {
+          clientId: gmail.clientId || '', // not secret; prefilled in the form
+          // clientSecret and refreshToken intentionally omitted
+          configured: Boolean(gmail.clientId && gmail.clientSecret && gmail.refreshToken),
+        }
+      : { configured: false },
+    smtp: smtp
+      ? {
+          host: smtp.host || '',
+          port: smtp.port || 587,
+          secure: smtp.secure || false,
+          username: smtp.username || '',
+          // password intentionally omitted
+          configured: Boolean(smtp.host && smtp.username && smtp.password),
+        }
+      : { configured: false },
     resend: {
-      // Configured if the user saved a key, or a server-wide env key is present.
       configured: Boolean((resend && resend.apiKey) || process.env.RESEND_API_KEY),
     },
     imap: imap

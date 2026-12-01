@@ -2,7 +2,10 @@
 
 Admin Mailer is a two-part app:
 
-- **`server/`** — Express API that sends email via **Resend's HTTP API** (auth, sender settings, send, templates). Sending over HTTPS means it works on hosts that block outbound SMTP (Render, Vercel, etc.).
+- **`server/`** — Express API (auth, sender settings, send, templates). It can send via **three methods**, chosen per account in Sender settings:
+  - **Gmail API** (default) — sends from your own Gmail over HTTPS. Free, and works even on hosts that block SMTP (Render free tier).
+  - **SMTP** (Nodemailer) — your own mail server; needs a host that allows outbound SMTP (paid Render, a VPS).
+  - **Resend** — HTTP email API; needs a domain verified in Resend.
 - **`client/`** — React + Vite admin UI (the composer, live preview, settings)
 
 Every email is sent from **the manager's own verified address** and branded as
@@ -16,20 +19,40 @@ their **own** company. Admin Mailer does not impersonate other companies.
 |------|---------|-------|
 | Node.js | 18 LTS or newer | `node -v` |
 | npm | 9+ (ships with Node) | `npm -v` |
-| A Resend account | free tier is fine | [resend.com](https://resend.com) → **API Keys** (key starts with `re_`) |
-| A sending domain | — | verified in Resend → **Domains** (adds SPF/DKIM DNS records) |
+| A Google account | — | for the default **Gmail API** sending method |
 
-> **Resend setup (once):**
-> 1. Sign up at [resend.com](https://resend.com) and create an **API key** (API Keys → Create).
-> 2. Add your domain under **Domains** and add the DNS records Resend shows you
->    (SPF + DKIM). Once it's "Verified", you can send from any address on that
->    domain (e.g. `hello@yourdomain.com`).
-> 3. No domain yet? You can send test mail from `onboarding@resend.dev` immediately,
->    but verify your own domain before going live.
+### Set up the Gmail API (one time) — the default sending method
+
+This lets the app send from your own Gmail, free, over HTTPS (so it works on Render's
+free tier). You'll end up with three values to paste into Sender settings: a **client
+ID**, a **client secret**, and a **refresh token**.
+
+1. **Create a project** at [console.cloud.google.com](https://console.cloud.google.com)
+   (top bar → project dropdown → New Project).
+2. **Enable the Gmail API:** APIs & Services → Library → search "Gmail API" → **Enable**.
+3. **OAuth consent screen:** APIs & Services → OAuth consent screen → **External** →
+   fill in an app name + your email. Under **Test users**, add the Gmail address you'll
+   send from. (Leave it in "Testing" mode — that's fine for your own use.) Add the scope
+   `https://www.googleapis.com/auth/gmail.send` if prompted.
+4. **Create credentials:** APIs & Services → Credentials → **Create Credentials →
+   OAuth client ID → Web application**. Under **Authorized redirect URIs**, add
+   `https://developers.google.com/oauthplayground`. Create it and copy the **client ID**
+   and **client secret**.
+5. **Get a refresh token** at [OAuth Playground](https://developers.google.com/oauthplayground):
+   - Click the ⚙️ (top right) → tick **Use your own OAuth credentials** → paste your
+     client ID + secret.
+   - Step 1: in the input box type `https://www.googleapis.com/auth/gmail.send` →
+     **Authorize APIs** → sign in with your Gmail → allow.
+   - Step 2: **Exchange authorization code for tokens** → copy the **Refresh token**.
+6. In the app → **Sender settings** → method **Gmail API** → paste the client ID,
+   client secret and refresh token, and set **From email** to that Gmail address.
+
+> **Prefer SMTP or Resend?** You can switch the method in Sender settings. SMTP needs
+> a 16-char Gmail **App Password** (Google Account → Security → App passwords) and a
+> host that allows SMTP. Resend needs an API key (`re_…`) and a verified domain.
 >
-> **Incoming tab (optional):** Resend only *sends*. To read the "Incoming" tab you
-> provide IMAP credentials for your mailbox (e.g. Gmail: `imap.gmail.com`, your full
-> address, and a 16-char **App Password** from Google Account → Security → App passwords).
+> **Incoming tab (optional):** to read the "Incoming" tab, add IMAP credentials
+> (Gmail: `imap.gmail.com`, your full address, and a 16-char App Password).
 
 ---
 
@@ -77,11 +100,12 @@ Open **http://localhost:5173**.
 ### First run
 
 1. **Register** a manager account.
-2. Open **Sender settings** → fill in your company name, from-name, **from-email
-   (an address on your Resend-verified domain)**, reply-to, and your **Resend API
-   key**. (Optionally add IMAP creds for the Incoming tab.) The email body itself
-   is designed entirely in the composer — logo, header and footer included.
-3. Click **Test Resend key** — you want "Resend API key is valid."
+2. Open **Sender settings** → fill in your company name, from-name, from-email,
+   reply-to, and your **sending method** (default **Gmail API** — paste the client
+   ID, secret and refresh token from the setup above; set From email to that Gmail).
+   (Optionally add IMAP creds for the Incoming tab.) The email body itself is
+   designed entirely in the composer — logo, header and footer included.
+3. Click **Test Gmail API** — you want "Gmail API connection succeeded."
 4. Compose, watch the **live desktop/mobile preview**, add a recipient, **Send email**.
 
 > Local data lives in `server/data/db.json` (gitignored). Delete that file to reset
@@ -104,13 +128,14 @@ Open **http://localhost:5173**.
 ## 3. Production deployment
 
 The frontend builds to static files; the backend is a long-running Node service.
-Recommended split: **Vercel for the UI** + **Render for the API**. Because sending
-goes through Resend over HTTPS, the API runs fine on a host that blocks outbound
-SMTP — so **Render's free tier works** for sending.
+Recommended split: **Vercel for the UI** + **Render for the API**. With the default
+**Gmail API** method, sending goes over HTTPS, so the API runs fine on **Render's free
+tier** — no paid instance needed just to send.
 
-> **Why not SMTP?** Render (free) and Vercel block outbound SMTP ports (25/465/587),
-> so Nodemailer-style sending times out (`ETIMEDOUT`). Resend sends over HTTPS (443),
-> which is never blocked. That's why this app uses Resend.
+> **Why not plain SMTP on the host?** Render (free) and Vercel block outbound SMTP
+> ports (25/465/587), so SMTP sending times out (`ETIMEDOUT`). The Gmail API and Resend
+> both send over HTTPS (443), which is never blocked — so pick one of those on Render's
+> free tier (use SMTP only on a paid instance or a VPS).
 
 ### 3a. Deploy the backend → Render
 
@@ -119,10 +144,12 @@ SMTP — so **Render's free tier works** for sending.
 3. **Environment variables:**
    ```ini
    JWT_SECRET=<long random string>          # node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
-   RESEND_API_KEY=re_your_key_here          # survives restarts even if the JSON store resets
    CORS_ORIGIN=https://your-app.vercel.app  # fill in after the frontend is deployed (step 3b)
+   # RESEND_API_KEY=re_...                   # optional — only if you use the Resend method
    # Do NOT set PORT — Render injects it automatically.
    ```
+   The Gmail API credentials are saved per-account in the app, so no email env vars
+   are required for the default method.
 4. Create the service. Note the URL (e.g. `https://admin-mailer-api.onrender.com`)
    and check `https://<that-url>/api/health` returns `{"ok":true}`.
 
@@ -167,16 +194,15 @@ small instance, but it is a flat file. For real production:
 
 ## 4. Email deliverability (important)
 
-Sending from your own domain only lands in inboxes if that domain authorizes it.
-Verifying your domain in **Resend → Domains** walks you through most of this:
+Deliverability depends on the sending method:
 
-- **SPF + DKIM** — Resend gives you the exact DNS records to add; once they verify,
-  your mail is signed and authorized.
-- **DMARC** — add a policy record yourself (start with `p=none` to monitor).
-
-Until your domain shows **Verified** in Resend, sends from that domain are rejected
-(you'll see a "domain is not verified" error). For a quick test before DNS is set,
-send from `onboarding@resend.dev`.
+- **Gmail API (default):** Google sends the mail from your actual Gmail account, so
+  it's already authenticated (SPF/DKIM via Google) and lands normally. Nothing extra
+  to configure — this is the easiest path with no domain.
+- **Resend:** verify your domain in **Resend → Domains** (add the SPF + DKIM records
+  it shows). Until it's **Verified**, sends from that domain are rejected. Add a
+  **DMARC** policy yourself (`p=none` to start). For a quick test, use `onboarding@resend.dev`.
+- **SMTP:** mail is authenticated as the SMTP account you log in with (e.g. your Gmail).
 
 ---
 
@@ -186,8 +212,8 @@ send from `onboarding@resend.dev`.
 - [ ] Served over **HTTPS** end to end.
 - [ ] `CORS_ORIGIN` pinned to your real frontend origin (not `*`).
 - [ ] Data store on a persistent volume or a real database with backups.
-- [ ] Resend API key and IMAP password stored only server-side (never returned to the browser).
-- [ ] Sending domain **Verified** in Resend (SPF/DKIM) before going live.
+- [ ] Sending secrets (Gmail client secret + refresh token, SMTP/IMAP passwords, Resend key) stored only server-side (never returned to the browser).
+- [ ] For the Gmail API method, keep the OAuth client **secret** private; the refresh token grants send access to that account.
 - [ ] Only people you trust can register — consider disabling open registration
       and creating manager accounts manually once your team is set.
 
@@ -198,9 +224,10 @@ send from `onboarding@resend.dev`.
 | Symptom | Likely cause / fix |
 |---------|--------------------|
 | `EADDRINUSE :5000` | Another process holds the port. Stop it, or change `PORT`. |
-| Login works but sending fails | No Resend key saved, or key rejected. Re-run **Test Resend key**. |
-| `Send failed: ... domain is not verified` | Verify your sending domain in Resend → Domains, or send from `onboarding@resend.dev`. |
-| `ETIMEDOUT` sending from a host | That host blocks SMTP — this app uses Resend (HTTPS) specifically to avoid that. Make sure a `RESEND_API_KEY` (or saved key) is set. |
+| Login works but sending fails | Credentials for the selected method aren't saved/valid. Re-run **Test** in Sender settings. |
+| Gmail: `Google rejected the credentials` | Check the client ID/secret + refresh token, and that your Gmail is added as a **Test user** on the OAuth consent screen. Refresh tokens from an app in "Testing" mode can expire after ~7 days of inactivity — re-generate in OAuth Playground. |
+| `Send failed: ... domain is not verified` (Resend) | Verify your sending domain in Resend → Domains, or send from `onboarding@resend.dev`. |
+| `ETIMEDOUT` sending from a host | That host blocks SMTP. Switch the method to **Gmail API** or **Resend** (both HTTPS), or use a paid instance/VPS for SMTP. |
 | UI loads but every call 401s | Token expired — sign out and back in. |
 | CORS error in the browser console | `CORS_ORIGIN` doesn't match the frontend's URL. |
 | Mail sends but lands in spam | Finish SPF/DKIM (verify domain in Resend) and add DMARC (section 4). |

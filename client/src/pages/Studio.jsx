@@ -65,8 +65,22 @@ export default function Studio() {
     setMsg(null);
     if (!to.trim()) return setMsg({ type: 'err', text: 'Add at least one recipient.' });
     if (!subject.trim()) return setMsg({ type: 'err', text: 'Add a subject.' });
-    if (!user.resend?.configured)
-      return setMsg({ type: 'err', text: 'Add your Resend API key in Sender settings first.' });
+    const sendReady =
+      user.provider === 'gmail'
+        ? user.gmail?.configured
+        : user.provider === 'resend'
+          ? user.resend?.configured
+          : user.smtp?.configured;
+    if (!sendReady)
+      return setMsg({
+        type: 'err',
+        text:
+          user.provider === 'gmail'
+            ? 'Add your Gmail API credentials in Sender settings first.'
+            : user.provider === 'resend'
+              ? 'Add your Resend API key in Sender settings first.'
+              : 'Set up your SMTP credentials in Sender settings first.',
+      });
 
     setSending(true);
     try {
@@ -92,8 +106,18 @@ export default function Studio() {
           </button>
         </nav>
         <div className="top-right">
-          {!user.resend?.configured && (
-            <span className="badge warn">Resend key not set</span>
+          {!(user.provider === 'gmail'
+            ? user.gmail?.configured
+            : user.provider === 'resend'
+              ? user.resend?.configured
+              : user.smtp?.configured) && (
+            <span className="badge warn">
+              {user.provider === 'gmail'
+                ? 'Gmail API not set up'
+                : user.provider === 'resend'
+                  ? 'Resend key not set'
+                  : 'SMTP not set up'}
+            </span>
           )}
           <span className="muted small">{user.fromEmail}</span>
           <button className="btn" onClick={() => setShowSettings(true)}>Sender settings</button>
