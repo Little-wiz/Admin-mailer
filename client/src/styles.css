@@ -284,3 +284,52 @@ body {
 /* ---- Spinner ---- */
 .spin { animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---- Responsive ---- */
+/* Keep long log tables from forcing page-wide horizontal scroll: the table
+   scrolls inside its own container instead. */
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.table-wrap .log-table { min-width: 480px; }
+.log-table td { overflow-wrap: anywhere; }
+
+/* Tablet / medium: the 3-column studio grid already collapses to one column at
+   1040px (see .studio-grid). Trim the chrome a little below that. */
+@media (max-width: 1040px) {
+  .studio-grid { gap: 14px; }
+}
+
+/* Hide the from-email in the top bar before the controls get cramped. */
+@media (max-width: 760px) {
+  .top-right .muted { display: none; }
+}
+
+/* Phones: wrap the top bar (nav drops to its own full-width row), tighten
+   gutters, and let action buttons go full width. */
+@media (max-width: 560px) {
+  .topbar { flex-wrap: wrap; gap: 10px; padding: 11px 15px; }
+  .brand-sm { font-size: 15px; }
+  .topnav { order: 3; width: 100%; margin: 0; justify-content: center; }
+  .top-right { gap: 10px; margin-left: auto; }
+
+  .studio-grid { padding: 12px; gap: 12px; }
+  .messages { margin: 12px; }
+  .card { padding: 18px; }
+
+  .editor-actions, .modal-actions { flex-wrap: wrap; }
+  .editor-actions .btn, .modal-actions .btn { flex: 1 1 140px; }
+
+  .messages-head { flex-wrap: wrap; }
+  .messages-head .btn { margin-left: auto; }
+
+  .modal-backdrop { padding: 12px; }
+  .modal { padding: 18px; max-height: 94vh; }
+  .modal-head h2 { font-size: 18px; }
+
+  .preview-stage { padding: 10px; }
+  .tool.select.font { min-width: 96px; }
+}
+
+/* Very small phones: stack the compose action buttons full-width. */
+@media (max-width: 380px) {
+  .editor-actions .btn { flex-basis: 100%; }
+}

@@ -74,27 +74,29 @@ function SentTable({ rows, loading }) {
     return <p className="muted small empty">No sent messages yet.</p>;
   }
   return (
-    <table className="log-table">
-      <thead>
-        <tr><th>When</th><th>To</th><th>Subject</th><th>Status</th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.id}>
-            <td className="nowrap">{fmt(r.at)}</td>
-            <td>{r.to}</td>
-            <td>{r.subject}</td>
-            <td>
-              {r.status === 'sent' ? (
-                <span className="pill ok">Sent</span>
-              ) : (
-                <span className="pill bad" title={r.error || ''}>Failed</span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="table-wrap">
+      <table className="log-table">
+        <thead>
+          <tr><th>When</th><th>To</th><th>Subject</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <td className="nowrap">{fmt(r.at)}</td>
+              <td>{r.to}</td>
+              <td>{r.subject}</td>
+              <td>
+                {r.status === 'sent' ? (
+                  <span className="pill ok">Sent</span>
+                ) : (
+                  <span className="pill bad" title={r.error || ''}>Failed</span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -103,20 +105,22 @@ function InboxTable({ rows, loading }) {
     return <p className="muted small empty">Inbox is empty, or nothing was fetched.</p>;
   }
   return (
-    <table className="log-table">
-      <thead>
-        <tr><th>When</th><th>From</th><th>Subject</th><th></th></tr>
-      </thead>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.uid} className={r.seen ? '' : 'unseen'}>
-            <td className="nowrap">{fmt(r.date)}</td>
-            <td title={r.fromAddress}>{r.from}</td>
-            <td>{r.subject}</td>
-            <td>{!r.seen && <span className="pill new">New</span>}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="table-wrap">
+      <table className="log-table">
+        <thead>
+          <tr><th>When</th><th>From</th><th>Subject</th><th></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.uid} className={r.seen ? '' : 'unseen'}>
+              <td className="nowrap">{fmt(r.date)}</td>
+              <td title={r.fromAddress}>{r.from}</td>
+              <td>{r.subject}</td>
+              <td>{!r.seen && <span className="pill new">New</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
