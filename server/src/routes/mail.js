@@ -228,11 +228,26 @@ router.post('/test', requireAuth, async (req, res) => {
   if (!configured(req.user, provider)) return res.status(400).json({ error: NEEDS[provider] });
   try {
     if (provider === 'gmail') {
+      // Getting an access token already proves the client ID/secret + refresh
+      // token are valid. We then check the granted scope via tokeninfo — NOT a
+      // Gmail read endpoint, since the send-only `gmail.send` scope can't read.
       const token = await gmailAccessToken(req.user.gmail);
-      const r = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!r.ok) throw Object.assign(new Error(`Gmail API check failed (HTTP ${r.status}).`), { handled: true });
+      const r = await fetch(
+        `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`
+      );
+      const info = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        throw Object.assign(new Error('Could not validate the Gmail access token.'), { handled: true });
+      }
+      if (!String(info.scope || '').includes('gmail.send')) {
+        throw Object.assign(
+          new Error(
+            'The token is missing the gmail.send scope — regenerate the refresh token in OAuth ' +
+              'Playground with the scope https://www.googleapis.com/auth/gmail.send.'
+          ),
+          { handled: true }
+        );
+      }
       return res.json({ ok: true, message: 'Gmail API connection succeeded.' });
     }
     if (provider === 'resend') {
