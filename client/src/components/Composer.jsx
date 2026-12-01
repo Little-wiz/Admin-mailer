@@ -4,9 +4,11 @@ import {
   FaHeading, FaParagraph, FaFont, FaHighlighter,
   FaAlignLeft, FaAlignCenter, FaAlignRight, FaAlignJustify,
   FaListUl, FaListOl, FaLink, FaLinkSlash, FaImage, FaRegSquarePlus, FaEraser,
+  FaRegAddressCard,
 } from 'react-icons/fa6';
 import ButtonDialog from './ButtonDialog.jsx';
 import ImageDialog from './ImageDialog.jsx';
+import FooterDialog from './FooterDialog.jsx';
 
 // Rich-text editor over a contentEditable div, with a Google-Docs-style toolbar.
 // It tracks the last selection inside the editor (savedRange) so dropdowns,
@@ -234,6 +236,9 @@ export default function Composer({ bodyHtml, onChange }) {
           <Btn title="Insert button" onClick={() => setDialog('button')}>
             <FaRegSquarePlus /> <span className="btn-word">Button</span>
           </Btn>
+          <Btn title="Insert footer (address block)" onClick={() => setDialog('footer')}>
+            <FaRegAddressCard /> <span className="btn-word">Footer</span>
+          </Btn>
 
           <span className="sep" />
 
@@ -258,6 +263,12 @@ export default function Composer({ bodyHtml, onChange }) {
       )}
       {dialog === 'image' && (
         <ImageDialog
+          onInsert={(html) => { insertHtml(html); setDialog(null); }}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === 'footer' && (
+        <FooterDialog
           onInsert={(html) => { insertHtml(html); setDialog(null); }}
           onClose={() => setDialog(null)}
         />
