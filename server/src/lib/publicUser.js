@@ -1,17 +1,21 @@
-// Never send password hashes or raw SMTP passwords to the client.
+// Never send password hashes, the Resend API key, or the IMAP password to the
+// client. Expose only "configured" flags so the UI can show status.
 export function publicUser(user) {
   if (!user) return null;
-  const { passwordHash, smtp, ...rest } = user;
+  const { passwordHash, smtp, resend, imap, ...rest } = user;
+  void smtp; // legacy field from older records; no longer used
   return {
     ...rest,
-    smtp: smtp
+    resend: {
+      // Configured if the user saved a key, or a server-wide env key is present.
+      configured: Boolean((resend && resend.apiKey) || process.env.RESEND_API_KEY),
+    },
+    imap: imap
       ? {
-          host: smtp.host,
-          port: smtp.port,
-          secure: smtp.secure,
-          username: smtp.username,
+          host: imap.host || '',
+          username: imap.username || '',
           // password intentionally omitted
-          configured: Boolean(smtp.host && smtp.username && smtp.password),
+          configured: Boolean(imap.host && imap.username && imap.password),
         }
       : { configured: false },
   };

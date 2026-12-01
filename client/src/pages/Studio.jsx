@@ -65,13 +65,13 @@ export default function Studio() {
     setMsg(null);
     if (!to.trim()) return setMsg({ type: 'err', text: 'Add at least one recipient.' });
     if (!subject.trim()) return setMsg({ type: 'err', text: 'Add a subject.' });
-    if (!user.smtp?.configured)
-      return setMsg({ type: 'err', text: 'Set up your SMTP credentials in Sender settings first.' });
+    if (!user.resend?.configured)
+      return setMsg({ type: 'err', text: 'Add your Resend API key in Sender settings first.' });
 
     setSending(true);
     try {
-      const res = await api('/mail/send', { method: 'POST', body: { to, subject, bodyHtml } });
-      setMsg({ type: 'ok', text: `Sent to ${res.accepted?.join(', ') || to}.` });
+      await api('/mail/send', { method: 'POST', body: { to, subject, bodyHtml } });
+      setMsg({ type: 'ok', text: `Sent to ${to}.` });
     } catch (err) {
       setMsg({ type: 'err', text: err.message });
     } finally {
@@ -92,8 +92,8 @@ export default function Studio() {
           </button>
         </nav>
         <div className="top-right">
-          {!user.smtp?.configured && (
-            <span className="badge warn">SMTP not set up</span>
+          {!user.resend?.configured && (
+            <span className="badge warn">Resend key not set</span>
           )}
           <span className="muted small">{user.fromEmail}</span>
           <button className="btn" onClick={() => setShowSettings(true)}>Sender settings</button>

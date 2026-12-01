@@ -31,7 +31,10 @@ router.post('/register', async (req, res) => {
     replyTo: email,
     logoUrl: '',
     accent: '#2563eb',
-    smtp: { host: '', port: 587, secure: false, username: '', password: '' },
+    // Sending is via Resend's HTTP API; apiKey can also come from a RESEND_API_KEY env var.
+    resend: { apiKey: '' },
+    // Optional IMAP credentials, used only to read the "Incoming" tab.
+    imap: { host: '', username: '', password: '' },
     createdAt: Date.now(),
   };
   createUser(user);
@@ -53,7 +56,7 @@ router.get('/me', requireAuth, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
-// PUT /api/auth/settings  — sender identity + SMTP credentials
+// PUT /api/auth/settings  — sender identity + Resend key + optional IMAP
 router.put('/settings', requireAuth, (req, res) => {
   const {
     company,
@@ -62,7 +65,8 @@ router.put('/settings', requireAuth, (req, res) => {
     replyTo,
     logoUrl,
     accent,
-    smtp,
+    resend,
+    imap,
   } = req.body || {};
 
   const patch = {};
@@ -73,16 +77,18 @@ router.put('/settings', requireAuth, (req, res) => {
   if (logoUrl !== undefined) patch.logoUrl = logoUrl;
   if (accent !== undefined) patch.accent = accent;
 
-  if (smtp && typeof smtp === 'object') {
-    const current = req.user.smtp || {};
-    patch.smtp = {
-      host: smtp.host ?? current.host ?? '',
-      port: Number(smtp.port ?? current.port ?? 587),
-      secure: smtp.secure ?? current.secure ?? false,
-      username: smtp.username ?? current.username ?? '',
-      // Keep the stored password if the client sends a blank one (it never
-      // receives the real password back, so blank = "unchanged").
-      password: smtp.password ? smtp.password : current.password ?? '',
+  // The client never receives secrets back, so a blank value means "unchanged".
+  if (resend && typeof resend === 'object') {
+    const current = req.user.resend || {};
+    patch.resend = { apiKey: resend.apiKey ? resend.apiKey : current.apiKey ?? '' };
+  }
+
+  if (imap && typeof imap === 'object') {
+    const current = req.user.imap || {};
+    patch.imap = {
+      host: imap.host ?? current.host ?? '',
+      username: imap.username ?? current.username ?? '',
+      password: imap.password ? imap.password : current.password ?? '',
     };
   }
 

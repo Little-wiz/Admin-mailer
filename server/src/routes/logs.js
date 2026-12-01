@@ -10,19 +10,14 @@ router.get('/sent', requireAuth, (req, res) => {
   res.json({ logs: listLogs(req.user.id) });
 });
 
-// Derive the IMAP host from the SMTP host (smtp.gmail.com -> imap.gmail.com),
-// unless the user stored an explicit imapHost.
-function imapHostFor(user) {
-  const s = user.smtp || {};
-  if (user.imapHost) return user.imapHost;
-  if (s.host && s.host.startsWith('smtp.')) return s.host.replace(/^smtp\./, 'imap.');
-  return s.host || '';
+function imapCreds(user) {
+  const im = user.imap || {};
+  return { host: im.host || '', username: im.username || '', password: im.password || '' };
 }
 
 async function fetchInbox(user, limit = 25) {
-  const s = user.smtp || {};
-  const host = imapHostFor(user);
-  if (!host || !s.username || !s.password) {
+  const { host, username, password } = imapCreds(user);
+  if (!host || !username || !password) {
     throw new Error('IMAP is not configured (needs host, username and password).');
   }
 
@@ -30,7 +25,7 @@ async function fetchInbox(user, limit = 25) {
     host,
     port: 993,
     secure: true,
-    auth: { user: s.username, pass: s.password },
+    auth: { user: username, pass: password },
     logger: false,
   });
 
@@ -64,15 +59,15 @@ async function fetchInbox(user, limit = 25) {
 
 // GET /api/logs/inbox — live fetch of the most recent received messages
 router.get('/inbox', requireAuth, async (req, res) => {
-  const s = req.user.smtp || {};
-  if (!s.host || !s.username || !s.password) {
+  const { host, username, password } = imapCreds(req.user);
+  if (!host || !username || !password) {
     return res
       .status(400)
-      .json({ error: 'Add your mail credentials in Sender settings first.' });
+      .json({ error: 'Add your IMAP (incoming mail) credentials in Sender settings to read the inbox.' });
   }
   try {
     const messages = await fetchInbox(req.user, 25);
-    res.json({ messages, host: imapHostFor(req.user) });
+    res.json({ messages, host });
   } catch (err) {
     console.error('[Inbox fetch failed]', err);
     res.status(400).json({ error: `Could not read inbox: ${err.message}` });

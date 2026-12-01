@@ -2,7 +2,7 @@
 
 Admin Mailer is a two-part app:
 
-- **`server/`** — Express + Nodemailer API (auth, sender settings, send, templates)
+- **`server/`** — Express API that sends email via **Resend's HTTP API** (auth, sender settings, send, templates). Sending over HTTPS means it works on hosts that block outbound SMTP (Render, Vercel, etc.).
 - **`client/`** — React + Vite admin UI (the composer, live preview, settings)
 
 Every email is sent from **the manager's own verified address** and branded as
@@ -16,11 +16,20 @@ their **own** company. Admin Mailer does not impersonate other companies.
 |------|---------|-------|
 | Node.js | 18 LTS or newer | `node -v` |
 | npm | 9+ (ships with Node) | `npm -v` |
-| An SMTP account | — | your email provider's outgoing server + an app password |
+| A Resend account | free tier is fine | [resend.com](https://resend.com) → **API Keys** (key starts with `re_`) |
+| A sending domain | — | verified in Resend → **Domains** (adds SPF/DKIM DNS records) |
 
-> **Gmail users:** turn on 2-Step Verification, then create an **App Password**
-> (Google Account → Security → App passwords). Use that 16-char password, not your
-> normal Google password. Host `smtp.gmail.com`, port `587`.
+> **Resend setup (once):**
+> 1. Sign up at [resend.com](https://resend.com) and create an **API key** (API Keys → Create).
+> 2. Add your domain under **Domains** and add the DNS records Resend shows you
+>    (SPF + DKIM). Once it's "Verified", you can send from any address on that
+>    domain (e.g. `hello@yourdomain.com`).
+> 3. No domain yet? You can send test mail from `onboarding@resend.dev` immediately,
+>    but verify your own domain before going live.
+>
+> **Incoming tab (optional):** Resend only *sends*. To read the "Incoming" tab you
+> provide IMAP credentials for your mailbox (e.g. Gmail: `imap.gmail.com`, your full
+> address, and a 16-char **App Password** from Google Account → Security → App passwords).
 
 ---
 
@@ -42,6 +51,9 @@ Edit `server/.env` and set a strong secret:
 JWT_SECRET=paste-a-long-random-string-here
 PORT=5000
 CORS_ORIGIN=http://localhost:5173
+# Optional: a server-wide Resend key used if a user hasn't saved one in settings.
+# Handy because env vars survive restarts even when the JSON store is reset.
+RESEND_API_KEY=re_your_key_here
 ```
 
 Start it:
@@ -65,10 +77,11 @@ Open **http://localhost:5173**.
 ### First run
 
 1. **Register** a manager account.
-2. Open **Sender settings** → fill in your company name, from-name, from-email,
-   reply-to, and your **SMTP** host/port/username/password. (The email body itself
-   is designed entirely in the composer — logo, header and footer included.)
-3. Click **Test connection** — you want "SMTP connection succeeded."
+2. Open **Sender settings** → fill in your company name, from-name, **from-email
+   (an address on your Resend-verified domain)**, reply-to, and your **Resend API
+   key**. (Optionally add IMAP creds for the Incoming tab.) The email body itself
+   is designed entirely in the composer — logo, header and footer included.
+3. Click **Test Resend key** — you want "Resend API key is valid."
 4. Compose, watch the **live desktop/mobile preview**, add a recipient, **Send email**.
 
 > Local data lives in `server/data/db.json` (gitignored). Delete that file to reset
@@ -91,69 +104,55 @@ Open **http://localhost:5173**.
 ## 3. Production deployment
 
 The frontend builds to static files; the backend is a long-running Node service.
-The cleanest split is **static host for the UI** + **Node host for the API**.
+Recommended split: **Vercel for the UI** + **Render for the API**. Because sending
+goes through Resend over HTTPS, the API runs fine on a host that blocks outbound
+SMTP — so **Render's free tier works** for sending.
 
-### 3a. Environment / secrets (backend)
+> **Why not SMTP?** Render (free) and Vercel block outbound SMTP ports (25/465/587),
+> so Nodemailer-style sending times out (`ETIMEDOUT`). Resend sends over HTTPS (443),
+> which is never blocked. That's why this app uses Resend.
 
-Set these as real environment variables on your host (do **not** commit `.env`):
+### 3a. Deploy the backend → Render
 
-```ini
-JWT_SECRET=<long random string>
-PORT=5000                       # or whatever the host assigns
-CORS_ORIGIN=https://mail.yourdomain.com   # your deployed frontend origin
-```
-
-### 3b. Build the frontend
-
-Point the UI at your deployed API. In development it proxies `/api` to localhost,
-but in production you serve static files, so set the API base URL at build time.
-
-1. In `client/`, create `.env.production`:
-
+1. [render.com](https://render.com) → **New ＋ → Web Service** → connect the GitHub repo.
+2. **Root Directory:** `server` · **Build:** `npm install` · **Start:** `npm start`.
+3. **Environment variables:**
    ```ini
-   VITE_API_BASE=https://api.yourdomain.com
+   JWT_SECRET=<long random string>          # node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+   RESEND_API_KEY=re_your_key_here          # survives restarts even if the JSON store resets
+   CORS_ORIGIN=https://your-app.vercel.app  # fill in after the frontend is deployed (step 3b)
+   # Do NOT set PORT — Render injects it automatically.
    ```
+4. Create the service. Note the URL (e.g. `https://admin-mailer-api.onrender.com`)
+   and check `https://<that-url>/api/health` returns `{"ok":true}`.
 
-2. Make the client use it — in `client/src/api.js`, the fetch URL becomes:
+> **Free-tier caveats:** the service sleeps after ~15 min idle (first request then
+> takes ~50s), and the disk is **ephemeral** — `server/data/db.json` is wiped on
+> every restart/redeploy, so accounts and logs don't persist. To keep data, attach a
+> **Render Persistent Disk** (requires a paid instance, ~$7/mo) mounted at
+> `/opt/render/project/src/server/data`, or move the store to a database (see 3d).
 
-   ```js
-   const BASE = import.meta.env.VITE_API_BASE || '';
-   // ...
-   const res = await fetch(`${BASE}/api${path}`, { ... });
+### 3b. Deploy the frontend → Vercel
+
+1. [vercel.com](https://vercel.com) → **Add New → Project** → import the GitHub repo.
+2. **Root Directory:** `client` (framework **Vite** is auto-detected; build `npm run
+   build`, output `dist`).
+3. **Environment variable:**
+   ```ini
+   VITE_API_BASE=https://admin-mailer-api.onrender.com   # your Render URL — no trailing slash, no /api
    ```
+   The client reads this in `client/src/api.js` and prefixes every request with it;
+   with it unset, local dev keeps using the Vite proxy.
+4. **Deploy.** Note the URL (e.g. `https://your-app.vercel.app`).
 
-   (With no `VITE_API_BASE`, it keeps using the dev proxy — so local still works.)
+> `VITE_API_BASE` is baked in at **build time**. If you change the backend URL later,
+> **redeploy** the Vercel project — a restart won't pick it up.
 
-3. Build:
+### 3c. Close the loop (CORS)
 
-   ```powershell
-   cd client
-   npm run build
-   ```
-
-   Upload the contents of `client/dist/` to any static host (Netlify, Vercel,
-   Cloudflare Pages, S3+CloudFront, Nginx).
-
-### 3c. Run the backend
-
-On a Node host (Render, Railway, Fly.io, a VPS, etc.):
-
-```powershell
-cd server
-npm install --omit=dev
-npm start
-```
-
-On a VPS, keep it alive with **pm2**:
-
-```powershell
-npm install -g pm2
-pm2 start src/index.js --name admin-mailer-api
-pm2 save
-pm2 startup
-```
-
-Put **Nginx** (or the host's proxy) in front for HTTPS, forwarding to `localhost:5000`.
+Back on **Render → Environment**, set `CORS_ORIGIN` to your Vercel URL
+(`https://your-app.vercel.app`, no trailing slash) and save — Render redeploys. Now
+the browser is allowed to call the API. Open the Vercel URL, register, and send a test.
 
 ### 3d. Persist the data
 
@@ -169,15 +168,15 @@ small instance, but it is a flat file. For real production:
 ## 4. Email deliverability (important)
 
 Sending from your own domain only lands in inboxes if that domain authorizes it.
-In your DNS / email provider, set up:
+Verifying your domain in **Resend → Domains** walks you through most of this:
 
-- **SPF** — a TXT record listing who may send for your domain.
-- **DKIM** — a signing key from your provider.
-- **DMARC** — a policy record (start with `p=none` to monitor).
+- **SPF + DKIM** — Resend gives you the exact DNS records to add; once they verify,
+  your mail is signed and authorized.
+- **DMARC** — add a policy record yourself (start with `p=none` to monitor).
 
-Without these, mail from your company address is likely to bounce or hit spam.
-Admin Mailer sends through whatever SMTP credentials you give it; it can't
-authenticate your domain for you.
+Until your domain shows **Verified** in Resend, sends from that domain are rejected
+(you'll see a "domain is not verified" error). For a quick test before DNS is set,
+send from `onboarding@resend.dev`.
 
 ---
 
@@ -187,7 +186,8 @@ authenticate your domain for you.
 - [ ] Served over **HTTPS** end to end.
 - [ ] `CORS_ORIGIN` pinned to your real frontend origin (not `*`).
 - [ ] Data store on a persistent volume or a real database with backups.
-- [ ] SMTP passwords stored only server-side (Admin Mailer never returns them to the browser).
+- [ ] Resend API key and IMAP password stored only server-side (never returned to the browser).
+- [ ] Sending domain **Verified** in Resend (SPF/DKIM) before going live.
 - [ ] Only people you trust can register — consider disabling open registration
       and creating manager accounts manually once your team is set.
 
@@ -198,8 +198,11 @@ authenticate your domain for you.
 | Symptom | Likely cause / fix |
 |---------|--------------------|
 | `EADDRINUSE :5000` | Another process holds the port. Stop it, or change `PORT`. |
-| Login works but sending fails | SMTP not configured, or wrong app password. Re-run **Test connection**. |
+| Login works but sending fails | No Resend key saved, or key rejected. Re-run **Test Resend key**. |
+| `Send failed: ... domain is not verified` | Verify your sending domain in Resend → Domains, or send from `onboarding@resend.dev`. |
+| `ETIMEDOUT` sending from a host | That host blocks SMTP — this app uses Resend (HTTPS) specifically to avoid that. Make sure a `RESEND_API_KEY` (or saved key) is set. |
 | UI loads but every call 401s | Token expired — sign out and back in. |
 | CORS error in the browser console | `CORS_ORIGIN` doesn't match the frontend's URL. |
-| Mail sends but lands in spam | Set up SPF/DKIM/DMARC for your sending domain (section 4). |
+| Mail sends but lands in spam | Finish SPF/DKIM (verify domain in Resend) and add DMARC (section 4). |
+| Accounts/logs vanish after a redeploy | Free-tier disk is ephemeral — attach a Render persistent disk or move to a DB (section 3a / 3d). |
 | Uploaded image doesn't show in received mail | Big inline (base64) images get stripped — host the image and paste its URL instead. |
