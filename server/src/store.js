@@ -31,7 +31,16 @@ async function getPool() {
       connectionString: process.env.DATABASE_URL,
       // Managed Postgres (Neon/Supabase/Render) requires SSL; local usually doesn't.
       ssl: local ? false : { rejectUnauthorized: false },
+      // Serverless Postgres (Neon) closes idle connections; keep the pool small,
+      // retire idle clients before the server does, and keep sockets alive.
+      max: 5,
+      idleTimeoutMillis: 10000,
+      connectionTimeoutMillis: 10000,
+      keepAlive: true,
     });
+    // CRITICAL: without an 'error' listener, an idle-client error (e.g. Neon
+    // dropping a connection) is thrown and crashes the whole process.
+    pool.on('error', (err) => console.error('[pg pool error]', err.message));
   }
   return pool;
 }
